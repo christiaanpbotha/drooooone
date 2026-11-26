@@ -44,7 +44,9 @@ transition:background .2s,color .2s,transform .2s;min-width:44px;min-height:44px
 .core .nm{font:700 clamp(44px,9vw,76px)/1 Sora,sans-serif}
 .core .hz{color:var(--mute);font-variant-numeric:tabular-nums;white-space:nowrap}
 .core .go{margin:10px auto 0;padding:8px 18px;border-radius:99px;background:var(--acc);color:var(--accInk);font-weight:600}
-.core.on{background:radial-gradient(circle,rgba(255,154,77,.14),transparent 70%)}
+.core.on{background:radial-gradient(circle,rgba(255,154,77,.16),transparent 70%);animation:breathe 10s ease-in-out infinite}
+@keyframes breathe{50%{background-color:rgba(255,154,77,.06)}}
+@media(prefers-reduced-motion:reduce){.core.on{animation:none}}
 .core.on .go{background:transparent;color:var(--acc);box-shadow:inset 0 0 0 2px var(--acc)}
 button:focus-visible,input:focus-visible{outline:3px solid var(--acc);outline-offset:3px}
 .ctl{display:grid;gap:20px}
@@ -68,8 +70,7 @@ input[type=range]{width:100%;accent-color:var(--acc);height:44px}
   <p class="sub">A sustained reference note for singing and violin. Tap a note, then press play. Space also toggles it.</p>
   <div class="wrap">
     <div class="ring" id="ring">
-      <canvas id="scope"></canvas>
-      <button class="core" id="core" aria-label="Play or stop drone">
+            <button class="core" id="core" aria-label="Play or stop drone">
         <span class="nm" id="nm">A</span>
         <span class="hz" id="hz">220.00 Hz</span>
         <span class="go" id="go">Play</span>
@@ -98,10 +99,10 @@ input[type=range]{width:100%;accent-color:var(--acc);height:44px}
 const NAMES=['C','C♯','D','E♭','E','F','F♯','G','A♭','A','B♭','B'];
 const ALT=['','D♭','','D♯','','','G♭','','G♯','','A♯',''];
 const TIMBRES={
-  strings:{label:'Strings',det:[-6,0,6],cut:9,q:0.7,parts:n=>(1/n)*Math.exp(-n/22)*(n%2?1:.85),N:32},
-  tanpura:{label:'Tanpura',det:[-4,4],cut:20,q:0.5,parts:n=>Math.pow(n,-.75)*(1+1.6*Math.exp(-((n-11)**2)/20)),N:32},
-  choir:{label:'Choir',det:[-8,0,8],cut:12,q:0.5,parts:n=>1/n,N:28,formants:[[730,6,1],[1090,8,.55],[2440,10,.3]]},
-  organ:{label:'Pure',det:[-1.5,1.5],cut:6,q:0.5,parts:n=>({1:1,2:.45,3:.2,4:.12,6:.05,8:.03})[n]||0,N:8}
+  strings:{label:'Strings',lvl:.6,det:[-6,0,6],cut:9,q:0.7,parts:n=>(1/n)*Math.exp(-n/22)*(n%2?1:.85),N:32},
+  tanpura:{label:'Tanpura',lvl:.34,det:[-4,4],cut:20,q:0.5,parts:n=>Math.pow(n,-.75)*(1+1.6*Math.exp(-((n-11)**2)/20)),N:32},
+  choir:{label:'Choir',lvl:.68,det:[-8,0,8],cut:12,q:0.5,parts:n=>1/n,N:28,formants:[[730,6,1],[1090,8,.55],[2440,10,.3]]},
+  organ:{label:'Pure',lvl:2.6,det:[-1.5,1.5],cut:6,q:0.5,parts:n=>({1:1,2:.45,3:.2,4:.12,6:.05,8:.03})[n]||0,N:8}
 };
 const LAYERS=[['low',0.5,'Low octave',.8],['root',1,'Root',1],['fifth',1.5,'Fifth',.7],['oct',2,'Octave',.55]];
 
@@ -113,20 +114,19 @@ const $=id=>document.getElementById(id);
 const status=m=>{$('stat').textContent=m};
 
 /* ---------- Audio graph: built once, cheap, changes are instant ---------- */
-let ctx,bus,wet,dry,master,analyser,eng=null,playing=false;const waves={};
-function impulse(){
-  const sr=ctx.sampleRate,len=Math.floor(sr*2.4),b=ctx.createBuffer(2,len,sr);
-  for(let c=0;c<2;c++){const d=b.getChannelData(c);let y=0;
-    for(let i=0;i<len;i++){const t=i/sr;y+=.35*((Math.random()*2-1)-y);d[i]=y*Math.exp(-6.9*t/2.4)}}
-  return b;
-}
+let ctx,bus,wet,dry,master,eng=null,playing=false;const waves={};
 function setup(){
   ctx=new (window.AudioContext||window.webkitAudioContext)({latencyHint:'playback'});
   bus=ctx.createGain();wet=ctx.createGain();dry=ctx.createGain();master=ctx.createGain();master.gain.value=st.vol;
-  const conv=ctx.createConvolver();conv.buffer=impulse();
-  const comp=ctx.createDynamicsCompressor();comp.threshold.value=-14;comp.ratio.value=4;
-  analyser=ctx.createAnalyser();analyser.fftSize=1024;
-  bus.connect(dry);bus.connect(conv);conv.connect(wet);dry.connect(comp);wet.connect(comp);comp.connect(master);master.connect(analyser);analyser.connect(ctx.destination);
+  // Light reverb: four damped feedback delays, two per ear (far cheaper than convolution)
+  const merge=ctx.createChannelMerger(2);
+  [[.0297,0],[.0371,1],[.0411,0],[.0437,1]].forEach(([dt,ch])=>{
+    const d=ctx.createDelay(.1),fb=ctx.createGain(),lp=ctx.createBiquadFilter();
+    d.delayTime.value=dt;fb.gain.value=.84;lp.type='lowpass';lp.frequency.value=3200;
+    bus.connect(d);d.connect(lp);lp.connect(fb);fb.connect(d);lp.connect(merge,0,ch);
+  });
+  const wetLvl=ctx.createGain();wetLvl.gain.value=.22;merge.connect(wetLvl);wetLvl.connect(wet);
+  bus.connect(dry);dry.connect(master);wet.connect(master);master.connect(ctx.destination);
   setRoom();
   for(const k in TIMBRES){const T=TIMBRES[k],re=new Float32Array(T.N+1),im=new Float32Array(T.N+1);
     for(let n=1;n<=T.N;n++)im[n]=T.parts(n);waves[k]=ctx.createPeriodicWave(re,im)}
@@ -137,34 +137,32 @@ function Engine(){
   const T=TIMBRES[st.timbre],t0=ctx.currentTime,f=freq(),stops=[];
   const out=ctx.createGain();out.gain.value=0;
   const lp=ctx.createBiquadFilter();lp.type='lowpass';lp.Q.value=T.q;lp.frequency.value=Math.min(16000,f*T.cut);
-  // one slow LFO breathes both brightness and level
+  // one very slow LFO gently breathes the level (cheap: a single gain param)
   const lfo=ctx.createOscillator();lfo.frequency.value=.1;
-  const lg1=ctx.createGain();lg1.gain.value=f*T.cut*.12;lfo.connect(lg1);lg1.connect(lp.frequency);
-  const amp=ctx.createGain();const lg2=ctx.createGain();lg2.gain.value=.06;lfo.connect(lg2);lg2.connect(amp.gain);
-  // two shared drift LFOs give the ensemble its movement
-  const d1=ctx.createOscillator(),d2=ctx.createOscillator();d1.frequency.value=.13;d2.frequency.value=.21;
-  const dg1=ctx.createGain(),dg2=ctx.createGain();dg1.gain.value=3;dg2.gain.value=-3;d1.connect(dg1);d2.connect(dg2);
+  const amp=ctx.createGain();const lg=ctx.createGain();lg.gain.value=.06;lfo.connect(lg);lg.connect(amp.gain);
   let tail=lp;
   if(T.formants){const sum=ctx.createGain();sum.gain.value=2.2;
     for(const[fr,q,g]of T.formants){const bp=ctx.createBiquadFilter();bp.type='bandpass';bp.frequency.value=fr;bp.Q.value=q;const gg=ctx.createGain();gg.gain.value=g;lp.connect(bp);bp.connect(gg);gg.connect(sum)}
     tail=sum}
   tail.connect(amp);amp.connect(out);out.connect(bus);
-  const oscs=[],per=.24/T.det.length;
+  // detuned voices alternate left/right; their slow beating is the ensemble movement
+  const L=ctx.createGain(),R=ctx.createGain(),C=ctx.createGain(),m=ctx.createChannelMerger(2);
+  L.connect(m,0,0);R.connect(m,0,1);C.connect(m,0,0);C.connect(m,0,1);m.connect(lp);
+  const nOn=LAYERS.filter(l=>st.layers[l[0]]).length,oscs=[],per=.24/T.det.length*T.lvl/Math.sqrt(Math.max(1,nOn)/2);
   for(const[key,ratio,,lvl]of LAYERS){
     if(!st.layers[key])continue;
-    const g=ctx.createGain();g.gain.value=lvl*per;g.connect(lp);
     T.det.forEach((c,i)=>{
       const o=ctx.createOscillator();o.setPeriodicWave(waves[st.timbre]);o.frequency.value=f*ratio;o.detune.value=c;
-      (i%2?dg2:dg1).connect(o.detune);
-      if(ctx.createStereoPanner&&T.det.length>1){const p=ctx.createStereoPanner();p.pan.value=(i/(T.det.length-1))*1.2-.6;o.connect(p);p.connect(g)}else o.connect(g);
+      const g=ctx.createGain();g.gain.value=lvl*per*(T.det.length%2&&i===(T.det.length-1)/2?1:1.4);
+      o.connect(g);g.connect(T.det.length%2&&i===(T.det.length-1)/2?C:(i%2?R:L));
       o.start(t0);oscs.push([o,ratio]);stops.push(o);
     });
   }
-  [lfo,d1,d2].forEach(o=>{o.start(t0);stops.push(o)});
+  lfo.start(t0);stops.push(lfo);
   out.gain.setTargetAtTime(1,t0,.25);
   return{
     setFreq(nf){const t=ctx.currentTime;for(const[o,r]of oscs)o.frequency.setTargetAtTime(nf*r,t,.03);
-      lp.frequency.setTargetAtTime(Math.min(16000,nf*T.cut),t,.03);lg1.gain.setTargetAtTime(nf*T.cut*.12,t,.03)},
+      lp.frequency.setTargetAtTime(Math.min(16000,nf*T.cut),t,.03)},
     stop(){const t=ctx.currentTime;out.gain.cancelScheduledValues(t);out.gain.setTargetAtTime(0,t,.15);
       setTimeout(()=>{stops.forEach(o=>{try{o.stop()}catch(e){}});out.disconnect()},1200)}
   };
@@ -175,7 +173,7 @@ let unlocked=false;
 function unlock(){
   if(unlocked)return;unlocked=true;
   try{if(navigator.audioSession)navigator.audioSession.type='playback'}catch(e){}
-  try{const n=800,b=new ArrayBuffer(44+n*2),v=new DataView(b),w=(o,s)=>{for(let i=0;i<s.length;i++)v.setUint8(o+i,s.charCodeAt(i))};
+  try{const n=8000*3,b=new ArrayBuffer(44+n*2),v=new DataView(b),w=(o,s)=>{for(let i=0;i<s.length;i++)v.setUint8(o+i,s.charCodeAt(i))};
     w(0,'RIFF');v.setUint32(4,36+n*2,true);w(8,'WAVEfmt ');v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,1,true);
     v.setUint32(24,8000,true);v.setUint32(28,16000,true);v.setUint16(32,2,true);v.setUint16(34,16,true);w(36,'data');v.setUint32(40,n*2,true);
     const el=$('player');el.src=URL.createObjectURL(new Blob([b],{type:'audio/wav'}));el.loop=true;const p=el.play();if(p&&p.catch)p.catch(()=>{})}catch(e){}
@@ -184,7 +182,7 @@ function play(){
   try{
     unlock();if(!ctx)setup();
     const r=ctx.resume();if(r&&r.catch)r.catch(e=>status('Audio blocked: '+e.message));
-    if(eng)eng.stop();eng=Engine();playing=true;render();status('Playing');loop();
+    if(eng)eng.stop();eng=Engine();playing=true;render();status('Playing');
     setTimeout(()=>{if(playing&&ctx.state!=='running')status('Audio is '+ctx.state+'. Tap Play again.')},700);
   }catch(e){status('Error: '+e.message)}
 }
@@ -222,23 +220,6 @@ function render(){
   $('go').textContent=playing?'Stop':'Play';$('core').classList.toggle('on',playing);
 }
 render();status('Ready. Tap Play.');
-
-/* ---------- Waveform: only drawn while playing, ~30 fps ---------- */
-const cv=$('scope'),cx=cv.getContext('2d');let buf,last=0,raf=0;
-const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
-function frame(ts){
-  raf=0;
-  if(ts-last>=33){last=ts;
-    const dpr=Math.min(2,window.devicePixelRatio||1),W=cv.clientWidth*dpr,H=cv.clientHeight*dpr;
-    if(cv.width!==W){cv.width=W;cv.height=H}
-    cx.clearRect(0,0,W,H);
-    if(playing&&analyser){buf=buf||new Float32Array(analyser.fftSize);analyser.getFloatTimeDomainData(buf);
-      cx.strokeStyle='rgba(232,120,50,.6)';cx.lineWidth=2*dpr;cx.beginPath();
-      for(let i=0;i<buf.length;i+=8){const x=i/buf.length*W,y=H*.78+buf[i]*H*.12;i?cx.lineTo(x,y):cx.moveTo(x,y)}
-      cx.stroke()}}
-  if(playing&&!reduce)raf=requestAnimationFrame(frame);
-}
-function loop(){if(!raf&&!reduce)raf=requestAnimationFrame(frame)}
 
 if('serviceWorker' in navigator&&(location.protocol==='https:'||location.hostname==='localhost')){
   navigator.serviceWorker.register('sw.js').catch(()=>{})}
