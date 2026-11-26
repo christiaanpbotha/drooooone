@@ -54,6 +54,8 @@ button:focus-visible,input:focus-visible{outline:3px solid var(--acc);outline-of
 .seg{display:flex;flex-wrap:wrap;gap:8px}
 .seg button{flex:1 1 auto;min-height:44px;padding:8px 14px;border-radius:12px;border:1px solid var(--line);background:var(--panel);color:var(--ink);font:500 15px Inter;cursor:pointer}
 .seg button[aria-pressed=true]{background:var(--acc);color:var(--accInk);border-color:var(--acc)}
+.fam{margin-bottom:10px}.famlbl{display:block;font-size:13px;color:var(--mute);margin-bottom:6px}
+#timbres .seg button{flex:0 1 auto;font-size:14px;padding:8px 12px}
 .step{display:flex;align-items:center;gap:8px}
 .step button{width:44px;height:44px;border-radius:12px;border:1px solid var(--line);background:var(--panel);color:var(--ink);font-size:20px;cursor:pointer}
 .step output{min-width:5.5em;text-align:center;font-weight:600;font-variant-numeric:tabular-nums;white-space:nowrap}
@@ -73,11 +75,11 @@ input[type=range]{width:100%;accent-color:var(--acc);height:44px}
             <button class="core" id="core" aria-label="Play or stop drone">
         <span class="nm" id="nm">A</span>
         <span class="hz" id="hz">220.00 Hz</span>
+        <span class="hz" id="ins"></span>
         <span class="go" id="go">Play</span>
       </button>
     </div>
     <div class="ctl">
-      <div class="grp"><span class="lbl">Sound</span><div class="seg" id="timbres"></div></div>
       <div class="grp"><span class="lbl">Layers</span><div class="seg" id="layers"></div></div>
       <div class="row2">
         <div class="grp"><span class="lbl">Octave</span><div class="step">
@@ -89,6 +91,7 @@ input[type=range]{width:100%;accent-color:var(--acc);height:44px}
         <div class="grp"><label for="vol">Volume</label><input type="range" id="vol" min="0" max="1" step="0.01" value="0.7"></div>
         <div class="grp"><label for="rev">Room</label><input type="range" id="rev" min="0" max="1" step="0.01" value="0.45"></div>
       </div>
+      <div class="grp"><span class="lbl">Instrument</span><div id="timbres"></div></div>
       <p class="note" id="stat" style="border:0;padding:0" aria-live="polite">Preparing sound…</p>
       <p class="note">The fifth is tuned pure (3:2), so it sits without beating, the way a tanpura or open strings ring. Phone speakers are weak on low notes; earbuds or a speaker bring out the warmth.</p>
     </div>
@@ -98,16 +101,43 @@ input[type=range]{width:100%;accent-color:var(--acc);height:44px}
 {
 const NAMES=['C','C♯','D','E♭','E','F','F♯','G','A♭','A','B♭','B'];
 const ALT=['','D♭','','D♯','','','G♭','','G♯','','A♯',''];
-const TIMBRES={
-  strings:{label:'Strings',lvl:1.35,det:[-6,0,6],cut:9,q:0.7,parts:n=>(1/n)*Math.exp(-n/22)*(n%2?1:.85),N:32},
-  tanpura:{label:'Tanpura',lvl:2.6,det:[-4,4],cut:20,q:0.5,parts:n=>Math.pow(n,-.75)*(1+1.6*Math.exp(-((n-11)**2)/20)),N:32},
-  choir:{label:'Choir',lvl:2.2,det:[-8,0,8],cut:12,q:0.5,parts:n=>1/n,N:28,formants:[[730,6,1],[1090,8,.55],[2440,10,.3]]},
-  organ:{label:'Pure',lvl:2.6,det:[-1.5,1.5],cut:6,q:0.5,parts:n=>({1:1,2:.45,3:.2,4:.12,6:.05,8:.03})[n]||0,N:8}
+// Each instrument: overtone recipe (parts), ensemble detune in cents (det), brightness (cut × pitch),
+// optional body/vowel resonances (formants), optional inharmonic partials (inh), loudness trim (lvl).
+const pk=(n,c,w)=>Math.exp(-((n-c)**2)/w);
+const TIMBRES=window.__T={
+  strings:{g:'Strings',label:'String section',det:[-6,0,6],cut:9,q:.7,N:32,parts:n=>(1/n)*Math.exp(-n/22)*(n%2?1:.85)},
+  violins:{g:'Strings',label:'Violins',det:[-9,-3,3,9],cut:14,q:.7,N:36,parts:n=>Math.pow(n,-.85)*(1+.9*pk(n,7,8))*Math.exp(-n/26),formants:[[2900,2,.6],[500,2,.5],[1200,2,.5]]},
+  cello:{g:'Strings',label:'Cello',det:[-4,0,4],cut:8,q:.8,N:32,parts:n=>Math.pow(n,-.9)*(1+.8*pk(n,3,2))*Math.exp(-n/18),formants:[[220,2,.7],[600,2,.6],[1500,3,.3]]},
+  bass:{g:'Strings',label:'Double bass',det:[-5,5],cut:6,q:.7,N:24,parts:n=>(1/n)*Math.exp(-n/10)},
+  gurdy:{g:'Strings',label:'Hurdy-gurdy',det:[-3,3],cut:24,q:.6,N:40,parts:n=>Math.pow(n,-.6)*(1+1.2*pk(n,14,30))},
+  tanpura:{g:'Drones',label:'Tanpura',det:[-4,4],cut:20,q:.5,N:32,parts:n=>Math.pow(n,-.75)*(1+1.6*pk(n,11,20))},
+  shruti:{g:'Drones',label:'Shruti box',det:[-6,6],cut:14,q:.6,N:28,parts:n=>(n%2?1:.7)*Math.pow(n,-.85)},
+  harmonium:{g:'Drones',label:'Harmonium',det:[-3,3],cut:10,q:.6,N:28,parts:n=>Math.pow(n,-.8),formants:[[900,2,1],[2200,3,.35]]},
+  accordion:{g:'Drones',label:'Accordion',det:[-12,0,12],cut:16,q:.6,N:28,parts:n=>Math.pow(n,-.7)},
+  bagpipe:{g:'Drones',label:'Bagpipe drone',det:[-1.5,1.5],cut:30,q:.5,N:40,parts:n=>Math.pow(n,-.5),formants:[[1500,3,1],[3000,5,.5],[500,3,.4]]},
+  didge:{g:'Drones',label:'Didgeridoo',det:[-2,2],cut:14,q:.5,N:32,parts:n=>1/n,formants:[[220,5,1],[800,6,.6],[1800,8,.35]]},
+  flute:{g:'Winds',label:'Flute',det:[-2,2],cut:8,q:.5,N:6,parts:n=>({1:1,2:.35,3:.12,4:.05,5:.02})[n]||0},
+  clarinet:{g:'Winds',label:'Clarinet',det:[-2,2],cut:10,q:.6,N:24,parts:n=>n%2?1/n:.06/n},
+  oboe:{g:'Winds',label:'Oboe',det:[-2,2],cut:16,q:.6,N:28,parts:n=>Math.pow(n,-.6),formants:[[1150,4,1],[2800,6,.3]]},
+  bassoon:{g:'Winds',label:'Bassoon',det:[-2,2],cut:12,q:.6,N:28,parts:n=>Math.pow(n,-.7),formants:[[480,4,1],[1200,5,.4]]},
+  horn:{g:'Winds',label:'French horn',det:[-3,3],cut:5,q:.7,N:24,parts:n=>Math.pow(n,-1.1)},
+  brass:{g:'Winds',label:'Brass',det:[-4,0,4],cut:11,q:.8,N:32,parts:n=>Math.pow(n,-.8)},
+  choir:{g:'Voices',label:'Choir “aah”',det:[-8,0,8],cut:12,q:.5,N:28,parts:n=>1/n,formants:[[730,6,1],[1090,8,.55],[2440,10,.3]]},
+  ooh:{g:'Voices',label:'Choir “ooh”',det:[-8,0,8],cut:10,q:.5,N:28,parts:n=>1/n,formants:[[320,6,1],[800,8,.35]]},
+  eeh:{g:'Voices',label:'Choir “eeh”',det:[-8,0,8],cut:14,q:.5,N:28,parts:n=>1/n,formants:[[300,6,.9],[2300,10,.6],[3000,10,.3]]},
+  hum:{g:'Voices',label:'Hum',det:[-5,5],cut:4,q:.5,N:16,parts:n=>1/n,formants:[[250,4,1]]},
+  organ:{g:'Keys & pure',label:'Pure tone',det:[-1.5,1.5],cut:6,q:.5,N:8,parts:n=>({1:1,2:.45,3:.2,4:.12,6:.05,8:.03})[n]||0},
+  sine:{g:'Keys & pure',label:'Sine',det:[0],cut:4,q:.5,N:1,parts:n=>n===1?1:0},
+  pipe:{g:'Keys & pure',label:'Pipe organ',det:[-1,1],cut:20,q:.5,N:16,parts:n=>({1:1,2:.8,3:.5,4:.5,6:.3,8:.3,10:.15,12:.1,16:.1})[n]||0},
+  pad:{g:'Keys & pure',label:'Warm pad',det:[-12,-5,5,12],cut:4,q:2,N:32,parts:n=>1/n},
+  bowl:{g:'Keys & pure',label:'Singing bowl',det:[-1,1],cut:20,q:.5,N:1,parts:n=>n===1?1:0,inh:[[1,1],[2.71,.45],[5.04,.22],[8.08,.09]]}
 };
+const LVL={strings: 1.02, violins: 2.21, cello: 1.32, bass: 1.06, gurdy: 2.83, tanpura: 2.35, shruti: 1.64, harmonium: 1.87, accordion: 1.83, bagpipe: 2.58, didge: 2.48, flute: 1.12, clarinet: 0.96, oboe: 3.23, bassoon: 2.53, horn: 1.19, brass: 1.81, choir: 2.15, ooh: 2.21, eeh: 2.99, hum: 2.83, organ: 1.08, sine: 0.76, pipe: 1.17, pad: 1.88, bowl: 0.92};
 const LAYERS=[['low',0.5,'Low octave',.8],['root',1,'Root',1],['fifth',1.5,'Fifth',.7],['oct',2,'Octave',.55]];
 
 let st={note:9,oct:3,a4:440,timbre:'strings',layers:{low:false,root:true,fifth:true,oct:false},vol:.8,rev:.45};
 try{const sv=JSON.parse(localStorage.getItem('drone')||'{}');Object.assign(st,sv,{layers:Object.assign({},st.layers,sv.layers||{})})}catch(e){}
+if(!TIMBRES[st.timbre])st.timbre='strings';
 const save=()=>{try{localStorage.setItem('drone',JSON.stringify(st))}catch(e){}};
 const freq=()=>st.a4*Math.pow(2,(12*(st.oct+1)+st.note-69)/12);
 const $=id=>document.getElementById(id);
@@ -149,14 +179,18 @@ function Engine(){
   // detuned voices alternate left/right; their slow beating is the ensemble movement
   const L=ctx.createGain(),R=ctx.createGain(),C=ctx.createGain(),m=ctx.createChannelMerger(2);
   L.connect(m,0,0);R.connect(m,0,1);C.connect(m,0,0);C.connect(m,0,1);m.connect(lp);
-  const nOn=LAYERS.filter(l=>st.layers[l[0]]).length,oscs=[],per=.24/T.det.length*T.lvl/Math.sqrt(Math.max(1,nOn)/2);
+  const nOn=LAYERS.filter(l=>st.layers[l[0]]).length,oscs=[],per=.24/T.det.length*(LVL[st.timbre]||1)/Math.sqrt(Math.max(1,nOn)/2);
   for(const[key,ratio,,lvl]of LAYERS){
     if(!st.layers[key])continue;
     T.det.forEach((c,i)=>{
-      const o=ctx.createOscillator();o.setPeriodicWave(waves[st.timbre]);o.frequency.value=f*ratio;o.detune.value=c;
-      const g=ctx.createGain();g.gain.value=lvl*per*(T.det.length%2&&i===(T.det.length-1)/2?1:1.4);
-      o.connect(g);g.connect(T.det.length%2&&i===(T.det.length-1)/2?C:(i%2?R:L));
-      o.start(t0);oscs.push([o,ratio]);stops.push(o);
+      const mid=T.det.length%2&&i===(T.det.length-1)/2;
+      for(const[pr,pa]of(T.inh||[[1,1]])){
+        const o=ctx.createOscillator();if(T.inh)o.type='sine';else o.setPeriodicWave(waves[st.timbre]);
+        o.frequency.value=f*ratio*pr;o.detune.value=c;
+        const g=ctx.createGain();g.gain.value=lvl*per*pa*(mid?1:1.4);
+        o.connect(g);g.connect(mid?C:(i%2?R:L));
+        o.start(t0);oscs.push([o,ratio*pr]);stops.push(o);
+      }
     });
   }
   lfo.start(t0);stops.push(lfo);
@@ -200,7 +234,8 @@ ring.insertAdjacentHTML('beforeend',NAMES.map((n,i)=>{const a=(i/12)*2*Math.PI-M
 ring.addEventListener('click',e=>{const p=e.target.closest('.peg');if(!p)return;st.note=+p.dataset.n;playing?retune():(save(),play())});
 $('core').addEventListener('click',toggle);
 document.addEventListener('keydown',e=>{if(e.code==='Space'&&e.target.tagName!=='INPUT'){e.preventDefault();toggle()}});
-$('timbres').innerHTML=Object.entries(TIMBRES).map(([k,t])=>`<button data-t="${k}">${t.label}</button>`).join('');
+{const groups=[...new Set(Object.values(TIMBRES).map(t=>t.g))];
+$('timbres').innerHTML=groups.map(g=>`<div class="fam"><span class="famlbl">${g}</span><div class="seg">${Object.entries(TIMBRES).filter(([,t])=>t.g===g).map(([k,t])=>`<button data-t="${k}">${t.label}</button>`).join('')}</div></div>`).join('');}
 $('timbres').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;st.timbre=b.dataset.t;rebuild()});
 $('layers').innerHTML=LAYERS.map(([k,,l])=>`<button data-l="${k}">${l}</button>`).join('');
 $('layers').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const k=b.dataset.l;st.layers[k]=!st.layers[k];
@@ -216,7 +251,7 @@ function render(){
   document.querySelectorAll('.peg').forEach(p=>p.setAttribute('aria-pressed',+p.dataset.n===st.note));
   document.querySelectorAll('#timbres button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.t===st.timbre));
   document.querySelectorAll('#layers button').forEach(b=>b.setAttribute('aria-pressed',!!st.layers[b.dataset.l]));
-  $('nm').textContent=NAMES[st.note]+st.oct;$('hz').textContent=freq().toFixed(2)+' Hz';
+  $('nm').textContent=NAMES[st.note]+st.oct;$('ins').textContent=TIMBRES[st.timbre].label;$('hz').textContent=freq().toFixed(2)+' Hz';
   $('oct').textContent=st.oct;$('a4').textContent=st.a4+' Hz';
   $('go').textContent=playing?'Stop':'Play';$('core').classList.toggle('on',playing);
 }

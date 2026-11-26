@@ -5,7 +5,12 @@ rather than a bare beep. Installs on your phone as an app and works offline.
 
 ## Features
 - 12 notes, octaves 1–5, A4 tuning from 415 to 446 Hz (remembered between visits)
-- Four sounds: **Strings**, **Tanpura**, **Choir** and **Pure**
+- 26 instruments in five families, all level-matched:
+  - **Strings:** string section, violins, cello, double bass, hurdy-gurdy
+  - **Drones:** tanpura, shruti box, harmonium, accordion, bagpipe drone, didgeridoo
+  - **Winds:** flute, clarinet, oboe, bassoon, French horn, brass
+  - **Voices:** choir "aah", "ooh" and "eeh", hum
+  - **Keys & pure:** pure tone, sine, pipe organ, warm pad, singing bowl
 - Layers: low octave, root, pure 3:2 fifth, octave
 - Room (reverb) and volume controls; Space bar toggles play on desktop
 
