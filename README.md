@@ -10,12 +10,11 @@ rather than a bare beep. Installs on your phone as an app and works offline.
 - Room (reverb) and volume controls; Space bar toggles play on desktop
 
 ## How the sound is made
-Each note is synthesised in the browser with Web Audio: custom overtone spectra, 2–4 detuned
-voices per pitch spread across the stereo field with slow pitch drift, a resonant low-pass with
-a slow sweep (plus vowel formants for Choir), gentle amplitude "breathing", and a generated
-convolution reverb. It's rendered offline into a 10-second loop with a crossfaded seam and played
-through a normal `<audio>` element, so it plays like media (and isn't muted by the iPhone silent
-switch the way live Web Audio is).
+Each note is synthesised live in the browser with Web Audio: custom overtone spectra, 2–3 detuned
+voices per pitch spread across the stereo field with slow drift, a low-pass with a slow sweep
+(plus vowel formants for Choir), gentle "breathing", and a short generated reverb. Because it's
+live, note and tuning changes are instant, and it's kept light: a handful of oscillators, and the
+waveform only draws while playing.
 
 ## Put it online with GitHub Pages
 1. Create a new repository (e.g. `drooooone`) and upload all files in this folder to it.
