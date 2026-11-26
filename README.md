@@ -11,7 +11,9 @@ rather than a bare beep. Installs on your phone as an app and works offline.
   - **Winds:** flute, clarinet, oboe, bassoon, French horn, brass
   - **Voices:** choir "aah", "ooh" and "eeh", hum
   - **Keys & pure:** pure tone, sine, pipe organ, warm pad, singing bowl
-- Layers: low octave, root, pure 3:2 fifth, octave
+- 16 intervals to layer over the root (low octave and low fifth, every interval from minor 2nd to major 7th, octave, 12th), each labelled with the note it produces
+- Chord presets: Root, Power, Major, Minor, Sus4, Dom 7, Tanpura (Pa–Sa–Sa'), Open 5ths
+- Interval tuning: **Just** (pure ratios like 3:2 and 5:4, beatless, ideal for ear training) or **Equal** (matches a piano)
 - Room (reverb) and volume controls; Space bar toggles play on desktop
 
 ## How the sound is made
