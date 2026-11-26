@@ -99,9 +99,9 @@ input[type=range]{width:100%;accent-color:var(--acc);height:44px}
 const NAMES=['C','C♯','D','E♭','E','F','F♯','G','A♭','A','B♭','B'];
 const ALT=['','D♭','','D♯','','','G♭','','G♯','','A♯',''];
 const TIMBRES={
-  strings:{label:'Strings',lvl:.6,det:[-6,0,6],cut:9,q:0.7,parts:n=>(1/n)*Math.exp(-n/22)*(n%2?1:.85),N:32},
-  tanpura:{label:'Tanpura',lvl:.34,det:[-4,4],cut:20,q:0.5,parts:n=>Math.pow(n,-.75)*(1+1.6*Math.exp(-((n-11)**2)/20)),N:32},
-  choir:{label:'Choir',lvl:.68,det:[-8,0,8],cut:12,q:0.5,parts:n=>1/n,N:28,formants:[[730,6,1],[1090,8,.55],[2440,10,.3]]},
+  strings:{label:'Strings',lvl:1.35,det:[-6,0,6],cut:9,q:0.7,parts:n=>(1/n)*Math.exp(-n/22)*(n%2?1:.85),N:32},
+  tanpura:{label:'Tanpura',lvl:2.6,det:[-4,4],cut:20,q:0.5,parts:n=>Math.pow(n,-.75)*(1+1.6*Math.exp(-((n-11)**2)/20)),N:32},
+  choir:{label:'Choir',lvl:2.2,det:[-8,0,8],cut:12,q:0.5,parts:n=>1/n,N:28,formants:[[730,6,1],[1090,8,.55],[2440,10,.3]]},
   organ:{label:'Pure',lvl:2.6,det:[-1.5,1.5],cut:6,q:0.5,parts:n=>({1:1,2:.45,3:.2,4:.12,6:.05,8:.03})[n]||0,N:8}
 };
 const LAYERS=[['low',0.5,'Low octave',.8],['root',1,'Root',1],['fifth',1.5,'Fifth',.7],['oct',2,'Octave',.55]];
@@ -118,14 +118,15 @@ let ctx,bus,wet,dry,master,eng=null,playing=false;const waves={};
 function setup(){
   ctx=new (window.AudioContext||window.webkitAudioContext)({latencyHint:'playback'});
   bus=ctx.createGain();wet=ctx.createGain();dry=ctx.createGain();master=ctx.createGain();master.gain.value=st.vol;
-  // Light reverb: four damped feedback delays, two per ear (far cheaper than convolution)
-  const merge=ctx.createChannelMerger(2);
-  [[.0297,0],[.0371,1],[.0411,0],[.0437,1]].forEach(([dt,ch])=>{
-    const d=ctx.createDelay(.1),fb=ctx.createGain(),lp=ctx.createBiquadFilter();
-    d.delayTime.value=dt;fb.gain.value=.84;lp.type='lowpass';lp.frequency.value=3200;
-    bus.connect(d);d.connect(lp);lp.connect(fb);fb.connect(d);lp.connect(merge,0,ch);
-  });
-  const wetLvl=ctx.createGain();wetLvl.gain.value=.22;merge.connect(wetLvl);wetLvl.connect(wet);
+  // Light reverb with no feedback path (it cannot ring or run away):
+  // a short burst of early reflections, each fed through a second set of longer taps.
+  const merge=ctx.createChannelMerger(2),damp=ctx.createBiquadFilter();
+  damp.type='lowpass';damp.frequency.value=2600;damp.Q.value=0;bus.connect(damp);
+  const early=ctx.createGain();
+  [[.011,.9],[.019,.75],[.029,.6],[.037,.5]].forEach(([dt,g])=>{const d=ctx.createDelay(.2),gg=ctx.createGain();d.delayTime.value=dt;gg.gain.value=g;damp.connect(d);d.connect(gg);gg.connect(early)});
+  [[.047,.55,0],[.061,.5,1],[.083,.42,0],[.101,.38,1],[.131,.3,0],[.149,.27,1],[.181,.2,0],[.211,.17,1]].forEach(([dt,g,ch])=>{
+    const d=ctx.createDelay(.3),gg=ctx.createGain();d.delayTime.value=dt;gg.gain.value=g;early.connect(d);d.connect(gg);gg.connect(merge,0,ch)});
+  const wetLvl=ctx.createGain();wetLvl.gain.value=.3;merge.connect(wetLvl);wetLvl.connect(wet);
   bus.connect(dry);dry.connect(master);wet.connect(master);master.connect(ctx.destination);
   setRoom();
   for(const k in TIMBRES){const T=TIMBRES[k],re=new Float32Array(T.N+1),im=new Float32Array(T.N+1);

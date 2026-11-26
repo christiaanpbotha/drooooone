@@ -12,7 +12,7 @@ rather than a bare beep. Installs on your phone as an app and works offline.
 ## How the sound is made
 Each note is synthesised live in the browser with Web Audio: custom overtone spectra, 2–3 detuned
 voices per pitch spread across the stereo field with slow drift, a low-pass filter
-(plus vowel formants for Choir), gentle "breathing", and a light feedback-delay reverb. Because it's
+(plus vowel formants for Choir), gentle "breathing", and a light reverb built from delay taps with no feedback (so it can never ring or whistle). Because it's
 live, note and tuning changes are instant, and it's kept light: a handful of oscillators, and the
 no waveform drawing, so it runs smoothly on phones.
 

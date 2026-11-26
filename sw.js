@@ -1,5 +1,5 @@
 // Offline support: cache the app shell, and fonts the first time they load.
-const CACHE = 'drone-tuner-v3';
+const CACHE = 'drone-tuner-v4';
 const SHELL = ['./', './index.html', './manifest.webmanifest',
   './icons/icon-192.png', './icons/icon-512.png', './icons/apple-touch-icon.png'];
 
